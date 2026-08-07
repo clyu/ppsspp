@@ -979,6 +979,18 @@ int MediaEngine::writeVideoImageWithRange(u32 bufferPtr, int frameWidth, int vid
 		videoLineSize = frameWidth * sizeof(u16);
 		break;
 	}
+	// Clamp the range to the decoded frame before sizing it: the loops below write only the clamped
+	// lines, and the caller hands the size we return to the GPU as fresh video data.
+	if (width > m_desWidth - xpos)
+		width = m_desWidth - xpos;
+	if (width > frameWidth)
+		width = frameWidth;
+	if (height > m_desHeight - ypos)
+		height = m_desHeight - ypos;
+	// A range starting outside the frame clamps to nothing (or less).
+	if (xpos < 0 || ypos < 0 || width <= 0 || height <= 0)
+		return 0;
+
 	const bool swizzle = Memory::IsVRAMAddress(bufferPtr) && (bufferPtr & 0x00200000) == 0x00200000;
 	const int videoImageSize = VideoImageSize(videoLineSize, height, swizzle);
 
@@ -999,16 +1011,6 @@ int MediaEngine::writeVideoImageWithRange(u32 bufferPtr, int frameWidth, int vid
 	u8 *const swizzleBuf = swizzle ? new u8[videoImageSize]() : nullptr;
 	u8 *imgbuf = swizzle ? swizzleBuf : buffer;
 	const u8 *data = m_pFrameRGB->data[0];
-
-	if (width > m_desWidth - xpos)
-		width = m_desWidth - xpos;
-	if (width > frameWidth)
-		width = frameWidth;
-	if (height > m_desHeight - ypos)
-		height = m_desHeight - ypos;
-	// A range starting outside the frame clamps to nothing (or less).
-	if (xpos < 0 || ypos < 0 || width <= 0 || height <= 0)
-		return 0;
 
 	switch (videoPixelMode) {
 	case GE_CMODE_32BIT_ABGR8888:
