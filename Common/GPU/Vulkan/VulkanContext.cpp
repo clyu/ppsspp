@@ -1578,7 +1578,7 @@ bool VulkanContext::InitSwapchain(VkPresentModeKHR desiredPresentMode) {
 		|| currentExtent.width == 0 || currentExtent.height == 0
 		#endif
 	) {
-		ERROR_LOG(Log::G3D, "using cbGetDrawSize_ to resolve surface size");
+		INFO_LOG(Log::G3D, "using cbGetDrawSize_ to resolve surface size");
 		_dbg_assert_((bool)cbGetDrawSize_);
 		if (cbGetDrawSize_) {
 			currentExtent = cbGetDrawSize_();
