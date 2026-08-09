@@ -1338,6 +1338,10 @@ static int sceMpegAvcDecodeYCbCr(u32 mpeg, u32 auAddr, u32 bufferAddr, u32 initA
 	u32 init = Memory::ReadUnchecked_U32(initAddr);
 	DEBUG_LOG(Log::Mpeg, "*buffer = %08x, *init = %08x", buffer, init);
 
+	// Tell the media engine which of the game's YCbCr buffers this frame belongs to, so that a
+	// later sceMpegAvcCsc naming that buffer gets this picture back rather than the newest one.
+	ctx->mediaengine->SetYCbCrTarget(buffer);
+
 	if (ctx->mediaengine->stepVideo(ctx->videoPixelMode)) {
 		// Don't draw here, we'll draw in the Csc func.
 		ctx->avc.avcFrameStatus = 1;
@@ -2028,14 +2032,14 @@ static u32 sceMpegAvcCsc(u32 mpeg, u32 sourceAddr, u32 rangeAddr, int frameWidth
 		return SCE_KERNEL_ERROR_INVALID_VALUE;
 	}
 
-	const int destSize = ctx->mediaengine->writeVideoImageWithRange(destAddr, frameWidth, ctx->videoPixelMode, x, y, width, height);
+	int writtenWidth = 0;
+	const int destSize = ctx->mediaengine->writeVideoImageWithRange(destAddr, frameWidth, ctx->videoPixelMode, x, y, width, height, sourceAddr, &writtenWidth);
 	if (destSize > 0) {
+		// The picture sourceAddr selects can differ in size from the newest one, so take the written
+		// rectangle from the media engine: destSize covers its rows, writtenWidth its width.
 		const auto format = (GEBufferFormat)ctx->videoPixelMode;
 		const bool swizzled = Memory::IsVRAMAddress(destAddr) && (destAddr & 0x00200000) != 0;
-		const int rectWidth = swizzled ? 0 : std::min({width, frameWidth, ctx->mediaengine->VideoWidth() - x});
-		const int rectHeight = std::min(height, ctx->mediaengine->VideoHeight() - y);
-		const int size = swizzled ? destSize : rectHeight * frameWidth * BufferFormatBytesPerPixel(format);
-		gpu->PerformWriteFormattedFromMemory(destAddr, size, frameWidth, format, rectWidth);
+		gpu->PerformWriteFormattedFromMemory(destAddr, destSize, frameWidth, format, swizzled ? 0 : writtenWidth);
 	}
 
 	// Do not use avcDecodeDelayMs 's value
