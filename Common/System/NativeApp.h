@@ -70,6 +70,10 @@ void NativeAxis(const AxisInput *axis, size_t count);
 void NativeAccelerometer(float tiltX, float tiltY, float tiltZ);
 // Angular rates in rad/s around the NativeAccelerometer axes. The timestamp is in seconds, on any clock (only deltas are used).
 void NativeGyroscope(float x, float y, float z, double timestamp);
+// If these return false, NativeAccelerometer / NativeGyroscope have no use for the data, so the sensor can be left
+// off to save power. SystemNotification::MOTION_SENSORS_NEEDED_CHANGED is sent when either answer changes.
+bool NativeAccelerometerNeeded();
+bool NativeGyroscopeNeeded();
 void NativeMouseDelta(float dx, float dy);
 KeyModifier NativeGetKeyModifiers();  // TODO: Move this to input handling somewhere? But don't want it in each backend...
 

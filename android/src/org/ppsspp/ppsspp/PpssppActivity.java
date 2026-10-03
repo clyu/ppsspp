@@ -131,6 +131,10 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 	private SensorManager mSensorManager;
 	private Sensor mAccelerometer;
 	private Sensor mGyroscope;
+	private boolean mAccelerometerRegistered;
+	private boolean mGyroscopeRegistered;
+	// Only touched on the UI thread.
+	private boolean mStarted;
 
 	private String shortcutParam = "";
 	private static String overrideShortcutParam = null;
@@ -1397,17 +1401,8 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 			NativeApp.resume();
 		}
 		updateAudioFocus(this.audioManager, this.audioFocusChangeListener);
-		if (sensorHandler != null) {
-			final Handler handler = sensorHandler;
-			handler.post(() -> {
-				if (mAccelerometer != null) {
-					mSensorManager.registerListener(this, mAccelerometer, SensorManager.SENSOR_DELAY_GAME, handler);
-				}
-				if (mGyroscope != null) {
-					mSensorManager.registerListener(this, mGyroscope, SensorManager.SENSOR_DELAY_GAME, handler);
-				}
-			});
-		}
+		mStarted = true;
+		updateMotionSensors();
 
 		InputManager inputManager = (InputManager)getSystemService(Context.INPUT_SERVICE);
 		inputManager.registerInputDeviceListener(inputDeviceListener, null);
@@ -1449,13 +1444,8 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 		// stopped activity, and an invisible game shouldn't keep running.
 		joinRenderLoopThread();
 
-		if (sensorHandler != null) {
-			sensorHandler.post(() -> {
-				if (mSensorManager != null) {
-					mSensorManager.unregisterListener(this);
-				}
-			});
-		}
+		mStarted = false;
+		updateMotionSensors();
 		loseAudioFocus(this.audioManager, this.audioFocusChangeListener);
 
 		if (mSurfaceView != null) {
@@ -1516,6 +1506,34 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 	}
 
 	// Sensor management
+
+	// Only listen to the motion sensors while we're visible and the native side has a use for their data
+	// (tilt controls, plugins). Otherwise we'd get woken up 50 times per second for nothing.
+	private void updateMotionSensors() {
+		if (sensorHandler == null) {
+			return;
+		}
+		final Handler handler = sensorHandler;
+		final boolean accelerometer = mStarted && "1".equals(NativeApp.queryConfig("accelerometerNeeded"));
+		final boolean gyroscope = mStarted && "1".equals(NativeApp.queryConfig("gyroscopeNeeded"));
+		handler.post(() -> {
+			mAccelerometerRegistered = updateSensor(mAccelerometer, mAccelerometerRegistered, accelerometer, handler);
+			mGyroscopeRegistered = updateSensor(mGyroscope, mGyroscopeRegistered, gyroscope, handler);
+		});
+	}
+
+	// Runs on sensorThread. Returns whether the sensor is registered now.
+	private boolean updateSensor(Sensor sensor, boolean registered, boolean enable, Handler handler) {
+		if (sensor == null || enable == registered) {
+			return registered;
+		}
+		if (enable) {
+			return mSensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME, handler);
+		}
+		mSensorManager.unregisterListener(this, sensor);
+		return false;
+	}
+
 	@Override
 	public void onAccuracyChanged(Sensor sensor, int arg1) {}
 
@@ -2274,6 +2292,9 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 			return true;
 		} else if (command.equals("externalDisplay")) {
 			updateExternalDisplay();
+			return true;
+		} else if (command.equals("motionSensors")) {
+			updateMotionSensors();
 			return true;
 		} else if (command.equals("immersive")) {
 			updateSystemUiVisibility();
