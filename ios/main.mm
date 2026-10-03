@@ -487,6 +487,13 @@ void System_Notify(SystemNotification notification) {
 		});
 		break;
 #if !PPSSPP_PLATFORM(TVOS)
+	case SystemNotification::MOTION_SENSORS_NEEDED_CHANGED:
+		dispatch_async(dispatch_get_main_queue(), ^{
+			if (sharedViewController) {
+				[sharedViewController updateMotionSensors];
+			}
+		});
+		break;
 	case SystemNotification::ROTATE_UPDATED:
 		dispatch_async(dispatch_get_main_queue(), ^{
 			if (sharedViewController) {

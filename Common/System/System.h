@@ -292,6 +292,7 @@ enum class SystemNotification {
 	BEFORE_CONFIG_SAVE_ON_EXIT,
 	TOP_LEVEL_CHANGED,  // NativeIsAtTopLevel() changed. From the render thread.
 	EXTERNAL_DISPLAY_CHANGED,  // g_Config.iExternalDisplay changed.
+	MOTION_SENSORS_NEEDED_CHANGED,  // The platform should re-check NativeAccelerometerNeeded() and NativeGyroscopeNeeded().
 };
 
 // I guess it's not super great architecturally to centralize this, since it's not general - but same with a lot of

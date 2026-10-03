@@ -164,6 +164,7 @@ static void RenderLoop(GraphicsContext *graphicsContext, CAMetalLayer *metalLaye
 #if !PPSSPP_PLATFORM(TVOS)
 @property (strong, nonatomic) NSOperationQueue *accelerometerQueue;
 @property (strong, nonatomic) CMMotionManager *motionManager;
+@property (nonatomic) BOOL appActive;
 // The UISceneAccessoryRegistration for an external display, on iOS 27 and later.
 @property (strong, nonatomic) id externalDisplayRegistration;
 #endif
@@ -328,36 +329,8 @@ static int GetPickerRequestId(id picker) {
 
 - (void)didBecomeActive {
 #if !PPSSPP_PLATFORM(TVOS)
-	if (self.motionManager.accelerometerAvailable) {
-		self.motionManager.accelerometerUpdateInterval = 1.0 / 60.0;
-		INFO_LOG(Log::G3D, "Starting accelerometer updates.");
-
-		[self.motionManager startAccelerometerUpdatesToQueue:self.accelerometerQueue
-							withHandler:^(CMAccelerometerData *accelerometerData, NSError *error) {
-			if (error) {
-				NSLog(@"Accelerometer error: %@", error);
-				return;
-			}
-			ProcessAccelerometerData(accelerometerData);
-		}];
-	} else {
-		INFO_LOG(Log::G3D, "No accelerometer available, not starting updates.");
-	}
-
-	if (self.motionManager.gyroAvailable) {
-		self.motionManager.gyroUpdateInterval = 1.0 / 60.0;
-		INFO_LOG(Log::G3D, "Starting gyro updates.");
-
-		// Same serial queue as the accelerometer, so the two don't race in the tilt fusion.
-		[self.motionManager startGyroUpdatesToQueue:self.accelerometerQueue
-							withHandler:^(CMGyroData *gyroData, NSError *error) {
-			if (error) {
-				NSLog(@"Gyro error: %@", error);
-				return;
-			}
-			ProcessGyroData(gyroData);
-		}];
-	}
+	self.appActive = YES;
+	[self updateMotionSensors];
 #endif
 
 	// Spin up the render thread, which in turn starts the emu thread.
@@ -374,14 +347,56 @@ static int GetPickerRequestId(id picker) {
 #endif
 
 #if !PPSSPP_PLATFORM(TVOS)
-	// Stop accelerometer updates
-	if (self.motionManager.accelerometerActive) {
-		INFO_LOG(Log::G3D, "Stopping accelerometer updates");
-		[self.motionManager stopAccelerometerUpdates];
+	self.appActive = NO;
+	[self updateMotionSensors];
+#endif
+}
+
+// Only run the motion sensors while we're active and the native side has a use for their data
+// (tilt controls, plugins). Otherwise we'd get woken up 60 times per second for nothing.
+- (void)updateMotionSensors {
+#if !PPSSPP_PLATFORM(TVOS)
+	BOOL accelerometer = self.appActive && NativeAccelerometerNeeded();
+	if (accelerometer != self.motionManager.accelerometerActive) {
+		if (!accelerometer) {
+			INFO_LOG(Log::G3D, "Stopping accelerometer updates");
+			[self.motionManager stopAccelerometerUpdates];
+		} else if (self.motionManager.accelerometerAvailable) {
+			self.motionManager.accelerometerUpdateInterval = 1.0 / 60.0;
+			INFO_LOG(Log::G3D, "Starting accelerometer updates.");
+
+			[self.motionManager startAccelerometerUpdatesToQueue:self.accelerometerQueue
+								withHandler:^(CMAccelerometerData *accelerometerData, NSError *error) {
+				if (error) {
+					NSLog(@"Accelerometer error: %@", error);
+					return;
+				}
+				ProcessAccelerometerData(accelerometerData);
+			}];
+		} else {
+			INFO_LOG(Log::G3D, "No accelerometer available, not starting updates.");
+		}
 	}
-	if (self.motionManager.gyroActive) {
-		INFO_LOG(Log::G3D, "Stopping gyro updates");
-		[self.motionManager stopGyroUpdates];
+
+	BOOL gyro = self.appActive && NativeGyroscopeNeeded();
+	if (gyro != self.motionManager.gyroActive) {
+		if (!gyro) {
+			INFO_LOG(Log::G3D, "Stopping gyro updates");
+			[self.motionManager stopGyroUpdates];
+		} else if (self.motionManager.gyroAvailable) {
+			self.motionManager.gyroUpdateInterval = 1.0 / 60.0;
+			INFO_LOG(Log::G3D, "Starting gyro updates.");
+
+			// Same serial queue as the accelerometer, so the two don't race in the tilt fusion.
+			[self.motionManager startGyroUpdatesToQueue:self.accelerometerQueue
+								withHandler:^(CMGyroData *gyroData, NSError *error) {
+				if (error) {
+					NSLog(@"Gyro error: %@", error);
+					return;
+				}
+				ProcessGyroData(gyroData);
+			}];
+		}
 	}
 #endif
 }
