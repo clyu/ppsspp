@@ -45,6 +45,8 @@
 - (void)didBecomeActive;
 - (void)willResignActive;
 
+- (void)updateMotionSensors;
+
 - (void)uiStateChanged;
 - (void)topLevelChanged;
 - (void)pickPhoto:(NSString *)saveFilename requestId:(int)requestId;

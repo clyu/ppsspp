@@ -623,6 +623,10 @@ static std::string QueryConfig(std::string_view query) {
 		// Whether the game goes to a second display, see ExternalDisplayPresentation.java. The running backend: the
 		// setting is already the new one while the restart prompt for a change is up.
 		return GetGPUBackend() == GPUBackend::VULKAN && g_Config.iExternalDisplay == (int)ExternalDisplayMode::SHOW_GAME ? "1" : "0";
+	} else if (query == "accelerometerNeeded") {
+		return NativeAccelerometerNeeded() ? "1" : "0";
+	} else if (query == "gyroscopeNeeded") {
+		return NativeGyroscopeNeeded() ? "1" : "0";
 	} else {
 		return "";
 	}
@@ -1163,6 +1167,9 @@ void System_Notify(SystemNotification notification) {
 		break;
 	case SystemNotification::EXTERNAL_DISPLAY_CHANGED:
 		PushCommand("externalDisplay", "");
+		break;
+	case SystemNotification::MOTION_SENSORS_NEEDED_CHANGED:
+		PushCommand("motionSensors", "");
 		break;
 	case SystemNotification::TEST_JAVA_EXCEPTION:
 		PushCommand("testException", "This is a test exception");

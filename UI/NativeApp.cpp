@@ -1406,6 +1406,16 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 		g_audioBackend->FrameUpdate(g_Config.bAutoSwitchAudioDevice);
 	}
 
+	// These depend on settings that can change from many places (settings UI, hotkey, per-game config,
+	// plugins loading), so we just poll and let the platform know when to turn the sensors on or off.
+	static bool accelerometerNeeded = false;
+	static bool gyroscopeNeeded = false;
+	if (accelerometerNeeded != NativeAccelerometerNeeded() || gyroscopeNeeded != NativeGyroscopeNeeded()) {
+		accelerometerNeeded = NativeAccelerometerNeeded();
+		gyroscopeNeeded = NativeGyroscopeNeeded();
+		System_Notify(SystemNotification::MOTION_SENSORS_NEEDED_CHANGED);
+	}
+
 	// Resize before drawing anything, so the first frame at a new size isn't drawn into the old backbuffer.
 	const bool resizedThisFrame = resized.exchange(false);
 	if (resizedThisFrame) {
@@ -2045,6 +2055,20 @@ void NativeMouseDelta(float dx, float dy) {
 	MouseEventProcessor::ProcessDelta(time_now_d(), dx, dy);
 
 	SendMouseDeltaAxis();
+}
+
+bool NativeAccelerometerNeeded() {
+	if (g_Config.iTiltInputType == TILT_NULL) {
+		// NativeAccelerometer drops everything in this case.
+		return false;
+	}
+	// Apart from tilt input (which also fuses it with the gyroscope), plugins can read the raw axes.
+	return g_Config.bTiltInputEnabled || HLEPlugins::HasEnabled();
+}
+
+bool NativeGyroscopeNeeded() {
+	// Only tilt input uses it, and only when set to.
+	return g_Config.iTiltInputType != TILT_NULL && g_Config.bTiltInputEnabled && g_Config.bTiltUseGyro;
 }
 
 static void ProcessTiltVector(float tiltX, float tiltY, float tiltZ) {
