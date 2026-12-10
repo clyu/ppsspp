@@ -32,8 +32,12 @@ jobs:
 
       # Not with checkout's submodules option, which passes fetch-depth on to the submodules, and 0
       # there would clone each one with its full history. The version only needs this repo's.
+      # Left out, as the Android build doesn't use them: pspautotests (CMake installs it only into
+      # iOS debug builds), frametests (test data for frametests.py) and SDL/macOS (the macOS SDL3).
       - name: Fetch submodules
-        run: git submodule update --init --recursive --depth=1 --jobs=8
+        run: |
+          git submodule update --init --recursive --depth=1 --jobs=8 -- . \
+            ':!pspautotests' ':!frametests' ':!SDL/macOS'
 
       - name: Check Valid Version Tags
         id: valid-tags
