@@ -29,7 +29,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          submodules: recursive
+
+      # Not with checkout's submodules option, which passes fetch-depth on to the submodules, and 0
+      # there would clone each one with its full history. The version only needs this repo's.
+      - name: Fetch submodules
+        run: git submodule update --init --recursive --depth=1 --jobs=8
 
       - name: Check Valid Version Tags
         id: valid-tags
