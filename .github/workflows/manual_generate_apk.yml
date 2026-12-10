@@ -16,6 +16,9 @@ concurrency:
   group: apk-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  APK_ARTIFACT: ppsspp-normal-optimized-arm64-v8a
+
 jobs:
 
   apk:
@@ -88,5 +91,60 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ppsspp-normal-optimized-arm64-v8a
+          name: ${{ env.APK_ARTIFACT }}
           path: ppsspp/
+
+  # Puts the APK on the Releases page as the "Latest Build" pre-release, so that it can be
+  # downloaded without signing in, which workflow artifacts require. The optimized build is signed
+  # with android/debug.keystore from the repo, so each published APK can update the one before.
+  publish-latest:
+    if: github.ref == 'refs/heads/master'
+    needs: apk
+    runs-on: ubuntu-latest
+
+    # Every run deletes the Latest Build releases other than its own, so two runs at once would
+    # delete each other's and leave none. Queue them instead.
+    concurrency:
+      group: publish-latest
+      cancel-in-progress: false
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the APK
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.APK_ARTIFACT }}
+          path: apk
+
+      # Every build gets a release under a tag of its own instead of refreshing a fixed tag, which
+      # keeps working if immutable releases are enabled: a published release then cannot have its
+      # assets replaced, and a deleted release's tag name can never be used again. Without
+      # --target the tag would go on the head of the default branch, which need not be this commit.
+      # The ci- tags don't match the v* that the version name is taken from.
+      - name: Publish the Latest Build pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ci-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" apk/*.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Latest Build" \
+            --notes "Built from $GITHUB_SHA by [run $GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+
+      # Only once the new release is up, so that there is always one to download. Deleting a
+      # release leaves its tag behind, hence --cleanup-tag.
+      - name: Delete the Latest Build releases of earlier runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ci-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          old_tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+            --json tagName,name,isPrerelease \
+            | jq -r --arg tag "$TAG" \
+              '.[] | select(.name == "Latest Build" and .isPrerelease and .tagName != $tag) | .tagName')"
+          for old in $old_tags; do
+            gh release delete "$old" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY"
+          done
