@@ -41,8 +41,14 @@ jobs:
         if: steps.valid-tags.outputs.count == '0'
         run: |
           # TODO: should try to fetch tags from whereever this repo was forked from before fetching from official repo
-          git remote add upstream https://github.com/hrydgard/ppsspp.git # fetching from official repo as a fallback
-          git fetch --deepen=15000 --no-recurse-submodules --tags --force upstream || exit 0
+          upstream=https://github.com/hrydgard/ppsspp.git # fetching from official repo as a fallback
+          # Only the annotated tags, which ls-remote also lists peeled (as refs/tags/NAME^{}). Most
+          # of upstream's lightweight tags are git describe output like v1.8.0-698-g5c8ce9018,
+          # which git describe --tags would take for the version. No branches either.
+          refspecs=$(git ls-remote --tags "$upstream" | sed -n 's|^[0-9a-f]*\trefs/tags/\(.*\)^{}$|+refs/tags/\1:refs/tags/\1|p')
+          [ -n "$refspecs" ] || exit 0
+          # --no-tags keeps tags that point into the fetched history from coming along.
+          git fetch --no-tags --no-recurse-submodules "$upstream" $refspecs || exit 0
 
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
