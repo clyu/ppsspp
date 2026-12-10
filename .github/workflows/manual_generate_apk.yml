@@ -67,12 +67,23 @@ jobs:
             -Pandroid.injected.testOnly=false \
             --stacktrace
 
+      # The APK is named PPSSPP-<tag>-ci-<run number>.apk, e.g. PPSSPP-v2.0-ci-16.apk, after the v*
+      # tag that android/build.gradle.kts counts the version from (v0.0.0 there too if none is
+      # found), and the run, which also names the Latest Build release's tag.
       - name: Package build
         run: |
+          set -euo pipefail
           mkdir ppsspp
           find android/build -name "*.apk" -exec cp -v '{}' ppsspp/ \;
+          shopt -s nullglob
+          apks=(ppsspp/*.apk)
+          if [ ${#apks[@]} -ne 1 ]; then
+            echo "::error::Expected one APK, found ${#apks[@]}: ${apks[*]}"
+            exit 1
+          fi
+          tag=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || echo v0.0.0)
+          mv -v "${apks[0]}" "ppsspp/PPSSPP-$tag-ci-$GITHUB_RUN_NUMBER.apk"
           ls -l ppsspp/
-          [ -n "$(ls -A ppsspp)" ] || { echo "::error::No APK was produced"; exit 1; }
 
       - name: Verify the APK is installable
         run: |
