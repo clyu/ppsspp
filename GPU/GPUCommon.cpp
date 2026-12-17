@@ -325,6 +325,38 @@ void GPUCommon::NoteVideoRange(u32 addr, u32 size, u32 rowBytes) {
 	videos_.push_back({ addr, size, gpuStats.totals.numFlips, rowBytes });
 }
 
+void GPUCommon::ForgetVideoRange(u32 addr, u32 size) {
+	addr &= 0x3FFFFFFF;
+	const u32 end = addr + size;
+	// Indexed, since splitting a range appends to the vector.
+	for (size_t i = 0; i < videos_.size(); ) {
+		VideoInfo &info = videos_[i];
+		const u32 infoEnd = info.addr + info.size;
+		if (end <= info.addr || addr >= infoEnd) {
+			++i;
+			continue;
+		}
+		if (addr <= info.addr && end >= infoEnd) {
+			videos_.erase(videos_.begin() + i);
+			continue;
+		}
+		if (addr <= info.addr) {
+			// The start is gone. How much of each row the rest covers isn't known.
+			info.addr = end;
+			info.size = infoEnd - end;
+			info.rowBytes = 0;
+		} else if (end >= infoEnd) {
+			info.size = addr - info.addr;
+		} else {
+			// Keep both sides of a hole in the middle.
+			const VideoInfo tail{ end, infoEnd - end, info.flips, 0 };
+			info.size = addr - info.addr;
+			videos_.push_back(tail);
+		}
+		++i;
+	}
+}
+
 // So the list doesn't grow unboundedly, and a buffer reused for something else once the movie is
 // over stops being treated as video.
 void GPUCommon::DecimateVideos() {
@@ -2616,6 +2648,13 @@ void GPUCommon::DoBlockTransfer(u32 skipDrawReason) {
 			textureCache_->Invalidate(dstBasePtr + (dstY * dstStride + dstX) * bpp, height * dstStride * bpp, GPU_INVALIDATE_HINT);
 			framebufferManager_->NotifyBlockTransferAfter(dstBasePtr, dstStride, dstX, dstY, srcBasePtr, srcStride, srcX, srcY, width, height, bpp, skipDrawReason);
 		}
+	}
+
+	// A texture copied over part of a video frame isn't video, and mustn't get its clamp to the frame.
+	// ULJM05110 copies a decoded background into VRAM and then its text atlas over the start of it,
+	// and the atlas glyphs past u=480 came out as stripes.
+	if (!IsVideo(src)) {
+		ForgetVideoRange(dst, dstSize);
 	}
 
 	// TODO: Correct timing appears to be 1.9, but erring a bit low since some of our other timing is inaccurate.

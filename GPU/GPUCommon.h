@@ -430,6 +430,8 @@ protected:
 	u64 busyTicks;
 
 	void NoteVideoRange(u32 addr, u32 size, u32 rowBytes = 0);
+	// Something other than a video frame was written at addr, so that much of any video frame there is gone.
+	void ForgetVideoRange(u32 addr, u32 size);
 	void DecimateVideos();
 	std::vector<VideoInfo> videos_;
 
