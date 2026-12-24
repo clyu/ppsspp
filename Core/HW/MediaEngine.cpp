@@ -46,15 +46,15 @@ extern "C" {
 }
 #endif // USE_FFMPEG
 
-#ifdef USE_FFMPEG
-
-#include "Core/FFMPEGCompat.h"
-
 // stepVideo() converts straight into a YCbCr slot, so a slot's buffer is an sws_scale() destination
 // and has to be aligned the way av_malloc() would have aligned m_buffer, which used to be the only
 // destination. ffmpeg's own ALIGN is 32 when built with AVX; 64 satisfies that and puts the picture
 // on a cache line too. Plain new[] only promises max_align_t, which is 16 on x86-64.
 static constexpr size_t YCBCR_SLOT_ALIGNMENT = 64;
+
+#ifdef USE_FFMPEG
+
+#include "Core/FFMPEGCompat.h"
 
 static AVPixelFormat getSwsFormat(int pspFormat)
 {
@@ -367,8 +367,8 @@ void MediaEngine::DoStateYCbCrSlots(PointerWrap &p) {
 		for (YCbCrSlot &slot : m_ycbcrSlots) {
 			if (slot.addr == 0 || !slot.rgb)
 				continue;
-			// Store only the part the picture occupies - a recycled slot can still be sized for a
-			// larger one it held earlier.
+			// Store only the part the picture occupies - a slot has room for 32-bit pixels, and a
+			// recycled one can still be sized for a larger picture it held earlier.
 			u32 size = (u32)std::min(slot.size,
 				(size_t)slot.width * slot.height * getPixelFormatBytes(slot.pixelMode));
 			Do(p, slot.addr);
@@ -566,8 +566,10 @@ MediaEngine::YCbCrSlot *MediaEngine::prepareYCbCrSlot(int videoPixelMode, bool c
 	if (m_ycbcrTarget == 0 || !m_pFrameRGB || m_desWidth <= 0 || m_desHeight <= 0)
 		return nullptr;
 
-	// stepVideo() just set linesize to exactly this, so the picture is tightly packed.
-	const size_t need = (size_t)m_desWidth * m_desHeight * getPixelFormatBytes(videoPixelMode);
+	// The picture is tightly packed, but give it the room of a 32-bit one, like m_buffer: as the newest
+	// picture it can also be read as one, when the game changes the pixel mode before the next decode
+	// or calls sceMpegAvcConvertToYuv420, which always reads 32-bit pixels.
+	const size_t need = (size_t)m_desWidth * m_desHeight * getPixelFormatBytes(GE_CMODE_32BIT_ABGR8888);
 
 	// An exact address match wins over an unused slot, otherwise a game could end up with the same
 	// buffer filed twice and sceMpegAvcCsc picking whichever copy came first.
