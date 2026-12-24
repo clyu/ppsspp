@@ -307,7 +307,8 @@ void MediaEngine::DoStateYCbCrSlots(PointerWrap &p) {
 
 		u32 count = 0;
 		Do(p, count);
-		for (u32 i = 0; i < count; i++) {
+		// A corrupt count can be anything, so stop once the data has run out.
+		for (u32 i = 0; i < count && !p.Failed(); i++) {
 			u32 addr = 0;
 			int width = 0, height = 0, pixelMode = -1;
 			u64 lastUsed = 0;
